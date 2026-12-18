@@ -1,0 +1,155 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+set positional-arguments
+set default-list
+
+# Install the pnpm dependencies
+[group('setup')]
+install:
+    pnpm install
+
+# Install the pnpm dependencies and the Playwright browser
+[group('setup')]
+setup: install
+    pnpm exec playwright install chromium
+
+# Start the development server
+[group('app')]
+dev *args:
+    pnpm run dev "$@"
+
+# Build the application
+[group('app')]
+build:
+    pnpm run --if-present build
+
+# Serve the production build locally
+[group('app')]
+preview *args:
+    pnpm run preview "$@"
+
+# Deploy the application (`pnpm deploy` is a different, built-in pnpm command)
+[group('app')]
+deploy:
+    pnpm run --if-present deploy
+
+# Run every check to pass before finishing a change (CI also runs test-e2e and build)
+[group('check')]
+check: format lint lint-deps lint-names lint-shell lint-docker lint-actions knip typecheck test-coverage test-integration
+
+# Check formatting
+[group('format')]
+format:
+    pnpm format
+    just --fmt --check
+
+# Fix formatting, of the given files or of everything
+[group('format')]
+format-fix *files:
+    pnpm format:fix "$@"
+
+# Fix formatting, then lint problems
+[group('format')]
+fix: format-fix lint-fix
+
+# Lint JavaScript and TypeScript with oxlint
+[group('lint')]
+lint:
+    pnpm lint
+
+# Fix lint problems, in the given files or in everything
+[group('lint')]
+lint-fix *files:
+    pnpm lint:fix "$@"
+
+# Check the import rules in src with dependency-cruiser
+[group('lint')]
+lint-deps:
+    pnpm lint:deps
+
+# Check file and directory names with ls-lint
+[group('lint')]
+lint-names:
+    pnpm lint:names
+
+# Lint shell scripts with shellcheck: the given files, or every tracked and new *.sh
+[group('lint')]
+lint-shell *files:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if (( $# > 0 )); then
+      shellcheck "$@"
+    else
+      git ls-files -z --cached --others --exclude-standard '*.sh' | xargs -0 -r shellcheck
+    fi
+
+# Lint Dockerfiles with hadolint: the given files, or every tracked and new Dockerfile
+[group('lint')]
+lint-docker *files:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if (( $# > 0 )); then
+      hadolint "$@"
+    else
+      git ls-files -z --cached --others --exclude-standard '*Dockerfile*' | xargs -0 -r hadolint
+    fi
+
+# Lint GitHub Actions with actionlint and audit them with zizmor; extra arguments go to zizmor
+[group('lint')]
+lint-actions *zizmor-args:
+    actionlint
+    zizmor "$@" .github
+
+# Check a commit message with commitlint; arguments go to commitlint
+[group('lint')]
+lint-commit *args:
+    pnpm lint:commit "$@"
+
+# Find unused files, exports and dependencies with knip
+[group('lint')]
+knip:
+    pnpm knip
+
+# Type-check with tsc
+[group('lint')]
+typecheck:
+    pnpm typecheck
+
+# Audit the dependencies for advisories at or above the given level
+[group('lint')]
+audit level='high':
+    pnpm audit --audit-level "$1"
+
+# Run every Vitest project
+[group('test')]
+test *args:
+    pnpm test "$@"
+
+# Run the unit tests; pass a path to run one file
+[group('test')]
+test-unit *args:
+    pnpm test:unit "$@"
+
+# Run the browser tests
+[group('test')]
+test-browser *args:
+    pnpm test:browser "$@"
+
+# Run the integration tests
+[group('test')]
+test-integration *args:
+    pnpm test:integration "$@"
+
+# Run the unit and browser tests with coverage
+[group('test')]
+test-coverage:
+    pnpm test:coverage
+
+# Run the Playwright end-to-end tests
+[group('test')]
+test-e2e *args:
+    pnpm test:e2e "$@"
+
+# Run mutation testing with Stryker
+[group('test')]
+mutation:
+    pnpm mutation

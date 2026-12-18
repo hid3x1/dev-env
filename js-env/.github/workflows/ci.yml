@@ -1,0 +1,191 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_call:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  static:
+    name: Static analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        id: setup
+
+      - name: format
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: just format
+
+      - name: lint
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: just lint
+
+      - name: lint:deps
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: just lint-deps
+
+      - name: lint:names
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: just lint-names
+
+      - name: knip
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: just knip
+
+      - name: typecheck
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: just typecheck
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        id: setup
+        with:
+          playwright: 'true'
+
+      - name: test:coverage
+        run: just test-coverage
+
+      - name: test:integration
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: just test-integration
+
+      - name: test:e2e
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: just test-e2e
+
+      - name: Upload coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Upload Playwright results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-results
+          path: tests/e2e/.results/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      # A project created from this template defines `build`; until then there is nothing to build.
+      - name: build
+        run: just build
+
+  workflows-secrets:
+    name: Workflows, shell, Docker and secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        id: setup
+        with:
+          # actionlint also checks `run:` scripts when shellcheck is installed.
+          tools: just actionlint betterleaks hadolint shellcheck zizmor
+          install-deps: 'false'
+
+      # actionlint, then zizmor. With a token zizmor also runs its online audits, such as known-vulnerable actions.
+      - name: lint-actions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: just lint-actions --format github
+
+      - name: shellcheck
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: just lint-shell
+
+      - name: hadolint
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: just lint-docker
+
+      - name: betterleaks
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ -n "$BASE_SHA" ]; then
+            set -- --log-opts="$BASE_SHA..$HEAD_SHA"
+          fi
+          betterleaks git --redact --verbose --no-banner "$@"
+
+  audit:
+    name: Audit
+    uses: ./.github/workflows/audit.yml
+    with:
+      audit-level: ${{ github.head_ref == 'deps/audit-maintenance' && 'moderate' || 'high' }}
+      base-sha: ${{ github.event.pull_request.base.sha || github.event.before }}
+    permissions:
+      contents: read
+
+  ci-ok:
+    name: CI OK
+    if: always()
+    needs:
+      - static
+      - test
+      - build
+      - workflows-secrets
+      - audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then
+              echo "::error::A required job finished with: $result"
+              exit 1
+            fi
+          done

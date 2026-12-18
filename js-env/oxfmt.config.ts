@@ -1,0 +1,50 @@
+import { defineConfig } from 'oxfmt';
+
+export default defineConfig({
+  arrowParens: 'always',
+  bracketSameLine: false,
+  bracketSpacing: true,
+  embeddedLanguageFormatting: 'auto',
+  endOfLine: 'lf',
+  ignorePatterns: [
+    'node_modules/**',
+    'dist/**',
+    '.agents/**',
+    '.claude/**',
+    'CHANGELOG.md',
+  ],
+  insertFinalNewline: true,
+  jsxSingleQuote: false,
+  objectWrap: 'preserve',
+  printWidth: 80,
+  quoteProps: 'as-needed',
+  semi: true,
+  singleAttributePerLine: false,
+  singleQuote: true,
+  sortImports: {
+    order: 'asc',
+    newlinesBetween: false,
+    groups: [
+      'react',
+      ['value-builtin', 'value-external'],
+      'value-internal',
+      ['value-parent', 'value-sibling', 'value-index'],
+      ['type-parent', 'type-sibling', 'type-index'],
+      'type-internal',
+      'type-import',
+      'unknown',
+    ],
+    customGroups: [
+      {
+        groupName: 'react',
+        elementNamePattern: ['react', 'react-dom'],
+      },
+    ],
+    internalPattern: ['@/'],
+  },
+  sortPackageJson: true,
+  sortTailwindcss: true,
+  tabWidth: 2,
+  trailingComma: 'all',
+  useTabs: false,
+});

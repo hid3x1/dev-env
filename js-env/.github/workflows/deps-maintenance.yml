@@ -1,0 +1,162 @@
+name: Dependency maintenance
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deps-maintenance
+  cancel-in-progress: false
+
+env:
+  BRANCH: deps/audit-maintenance
+
+jobs:
+  maintain:
+    name: Fix advisories and prune overrides
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - name: Prune overrides
+        run: node scripts/deps/prune-overrides.ts | tee "$RUNNER_TEMP/prune.log"
+
+      - name: Snapshot after pruning
+        run: cp pnpm-workspace.yaml pnpm-lock.yaml "$RUNNER_TEMP/"
+
+      - name: Record advisories
+        run: pnpm audit > "$RUNNER_TEMP/audit.log" || true
+
+      - name: Fix advisories
+        run: |
+          pnpm audit --fix update --yes || echo "Some advisories need overrides."
+          pnpm audit --fix override --yes
+          pnpm install --lockfile-only
+          just format-fix pnpm-workspace.yaml
+
+      - name: Prune overrides shadowed by the fixes
+        run: |
+          node scripts/deps/prune-overrides.ts | tee "$RUNNER_TEMP/prune-after-fix.log"
+          just format-fix pnpm-workspace.yaml
+
+      - name: Audit after fixes
+        id: audit
+        run: |
+          if pnpm audit --audit-level moderate > "$RUNNER_TEMP/audit-after-fix.log"; then
+            echo "clean=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "clean=false" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$RUNNER_TEMP/audit-after-fix.log"
+
+      - name: Describe changes
+        id: changes
+        env:
+          AUDIT_CLEAN: ${{ steps.audit.outputs.clean }}
+        run: |
+          if git diff --quiet -- pnpm-workspace.yaml pnpm-lock.yaml; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          if cmp -s pnpm-workspace.yaml "$RUNNER_TEMP/pnpm-workspace.yaml" &&
+            cmp -s pnpm-lock.yaml "$RUNNER_TEMP/pnpm-lock.yaml"; then
+            echo "title=chore(deps): 不要になった pnpm overrides を削除" >> "$GITHUB_OUTPUT"
+          else
+            echo "title=fix(deps): pnpm audit で検出された脆弱性を修正" >> "$GITHUB_OUTPUT"
+          fi
+          {
+            echo "Dependency maintenance ワークフローが自動で作成した PR です。"
+            echo
+            if [ "$AUDIT_CLEAN" != 'true' ]; then
+              echo "> [!WARNING]"
+              echo "> 修正後も moderate 以上の advisory が残っています。下の「修正後の pnpm audit」を確認し、手で対応してください。"
+              echo
+            fi
+            echo "- 不要になった overrides の削除（scripts/deps/prune-overrides.ts）"
+            echo "- \`pnpm audit --fix update\` → \`pnpm audit --fix override\`"
+            echo "- 追加した override に先行して効かなくなった古い overrides の削除（同じスクリプトを再実行）"
+            echo
+            echo "<details><summary>overrides の削除結果</summary>"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/prune.log"
+            echo '```'
+            echo
+            echo "</details>"
+            echo
+            echo "<details><summary>修正後の overrides の削除結果</summary>"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/prune-after-fix.log"
+            echo '```'
+            echo
+            echo "</details>"
+            echo
+            echo "<details><summary>修正前の pnpm audit</summary>"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/audit.log"
+            echo '```'
+            echo
+            echo "</details>"
+            echo
+            echo "<details><summary>修正後の pnpm audit</summary>"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/audit-after-fix.log"
+            echo '```'
+            echo
+            echo "</details>"
+          } > "$RUNNER_TEMP/pr-body.md"
+
+      - name: Create bot token
+        if: steps.changes.outputs.changed == 'true'
+        id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.BOT_CLIENT_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open or update pull request
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          TITLE: ${{ steps.changes.outputs.title }}
+        run: |
+          bot_id=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git commit -m "$TITLE" -- pnpm-workspace.yaml pnpm-lock.yaml
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch --quiet "$remote" "$BRANCH" 2>/dev/null && git diff --quiet FETCH_HEAD HEAD; then
+            echo "The pull request branch is already up to date."
+          else
+            git push --force --quiet "$remote" "HEAD:refs/heads/$BRANCH"
+          fi
+          number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/pr-body.md"
+          else
+            gh pr edit "$number" --title "$TITLE" --body-file "$RUNNER_TEMP/pr-body.md"
+          fi
+
+      - name: Fail if advisories remain
+        if: steps.audit.outputs.clean != 'true'
+        run: |
+          cat "$RUNNER_TEMP/audit-after-fix.log"
+          exit 1

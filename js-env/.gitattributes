@@ -1,0 +1,6 @@
+# Check out every text file with LF, even on Windows, to match .editorconfig and the mixed-line-ending hook.
+* text=auto eol=lf
+
+# Collapse generated files in pull request diffs.
+pnpm-lock.yaml linguist-generated=true
+.devcontainer/devcontainer-lock.json linguist-generated=true

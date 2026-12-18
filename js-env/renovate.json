@@ -1,0 +1,70 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    "docker:pinDigests",
+    "customManagers:dockerfileVersions"
+  ],
+  "semanticCommits": "enabled",
+  "rangeStrategy": "pin",
+  "minimumReleaseAge": "7 days",
+  "minimumReleaseAgePackageManagerSync": true,
+  "internalChecksFilter": "strict",
+  "lockFileMaintenance": {
+    "enabled": true
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Update the npm packages that .mcp.json runs through npx",
+      "managerFilePatterns": ["/(^|/)\\.mcp\\.json$/"],
+      "matchStrings": [
+        "\"(?<depName>@[^\"@/]+/[^\"@]+|[^\"@/]+)@(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "Update the CPython version that uv installs through UV_PYTHON in mise.toml. The python-version datasource has no release timestamps, so minimumReleaseAge would hold it forever; CPython's GitHub tags have them.",
+      "managerFilePatterns": ["/(^|/)mise\\.toml$/"],
+      "matchStrings": [
+        "UV_PYTHON\\s*=\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "depNameTemplate": "python",
+      "packageNameTemplate": "python/cpython",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>\\d+\\.\\d+\\.\\d+)$",
+      "versioningTemplate": "python"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "The Dockerfile installs Playwright's OS dependencies for the npm version, so both move in one PR",
+      "matchPackageNames": ["playwright", "@playwright/test"],
+      "groupName": "playwright"
+    },
+    {
+      "description": "uv only installs the CPython builds its release knows about, so update uv together with the Python it installs",
+      "matchDepNames": ["uv", "python"],
+      "matchFileNames": ["mise.toml"],
+      "groupName": "uv and python"
+    },
+    {
+      "matchPackageNames": ["vitest", "@vitest/**"],
+      "groupName": "vitest"
+    },
+    {
+      "matchPackageNames": ["oxlint", "oxlint-tsgolint", "@oxlint/**"],
+      "groupName": "oxlint"
+    },
+    {
+      "matchPackageNames": ["@commitlint/**"],
+      "groupName": "commitlint"
+    },
+    {
+      "matchPackageNames": ["@stryker-mutator/**"],
+      "groupName": "stryker"
+    }
+  ]
+}

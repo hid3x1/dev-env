@@ -1,0 +1,64 @@
+name: Audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      audit-level:
+        description: Lowest severity that fails the audit.
+        type: choice
+        options:
+          - low
+          - moderate
+          - high
+          - critical
+        default: moderate
+  workflow_call:
+    inputs:
+      audit-level:
+        description: Lowest severity that fails the audit.
+        type: string
+        default: moderate
+      base-sha:
+        description: When set, audit only if dependency files changed since this commit.
+        type: string
+        default: ''
+
+permissions: {}
+
+jobs:
+  audit:
+    name: pnpm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect dependency changes
+        id: changes
+        env:
+          BASE_SHA: ${{ inputs.base-sha }}
+        run: |
+          if [ -z "$BASE_SHA" ] || ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$BASE_SHA" HEAD -- package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc; then
+            echo "Dependency files are unchanged; the scheduled audit covers new advisories."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: ./.github/actions/setup
+        if: steps.changes.outputs.run == 'true'
+        with:
+          install-deps: 'false'
+
+      - name: Audit
+        if: steps.changes.outputs.run == 'true'
+        env:
+          AUDIT_LEVEL: ${{ inputs.audit-level || 'moderate' }}
+        run: just audit "$AUDIT_LEVEL"

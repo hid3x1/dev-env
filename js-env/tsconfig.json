@@ -1,0 +1,29 @@
+{
+  // https://www.typescriptlang.org/tsconfig/
+  // Type checking only: bundlers and `node <file>.ts` run the sources directly.
+  "compilerOptions": {
+    // Modules and runtime
+    "module": "nodenext",
+    "target": "esnext",
+    "types": ["node"],
+    "moduleDetection": "force",
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "rewriteRelativeImportExtensions": true,
+    "noUncheckedSideEffectImports": true,
+    "jsx": "react-jsx",
+    "paths": {
+      "@/*": ["./src/*"]
+    },
+
+    // Strictness
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+
+    // Output
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "tests", "scripts", "*.config.ts"]
+}

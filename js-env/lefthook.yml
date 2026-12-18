@@ -1,0 +1,138 @@
+pre-commit:
+  jobs:
+    - name: trailing-whitespace
+      glob: '*'
+      file_types:
+        - not symlink
+      exclude:
+        - 'AGENTS.md'
+        - '*.d.ts'
+      run: node scripts/lefthook/fix-trailing-whitespace.ts {staged_files}
+
+    - name: end-of-file-fixer
+      glob: '*'
+      file_types:
+        - not symlink
+      exclude:
+        - 'AGENTS.md'
+        - '*.d.ts'
+      run: node scripts/lefthook/fix-end-of-file.ts {staged_files}
+
+    - name: mixed-line-ending
+      glob: '*'
+      file_types:
+        - not symlink
+      exclude:
+        - 'AGENTS.md'
+        - '*.d.ts'
+      run: node scripts/lefthook/fix-line-endings.ts {staged_files}
+
+    - name: check-case-conflict
+      run: node scripts/lefthook/check-case-conflict.ts
+
+    - name: check-yaml
+      glob: '*.{yml,yaml}'
+      run: node scripts/lefthook/check-yaml.ts {staged_files}
+
+    - name: check-json
+      glob: '*.json'
+      exclude:
+        - '.vscode/*.json'
+        - 'tsconfig*.json'
+        - '**/tsconfig*.json'
+      run: node scripts/lefthook/check-json.ts {staged_files}
+
+    - name: check-toml
+      glob: '*.toml'
+      run: node scripts/lefthook/check-toml.ts {staged_files}
+
+    - name: check-added-large-files
+      file_types:
+        - not symlink
+      exclude:
+        - '.agents/skills/**'
+      run: node scripts/lefthook/check-added-large-files.ts --maxkb=1000 {staged_files}
+
+    - name: check-merge-conflict
+      file_types:
+        - not symlink
+      run: node scripts/lefthook/check-merge-conflict.ts {staged_files}
+
+    - name: actions
+      glob: '.github/**/*.{yml,yaml}'
+      run: just lint-actions
+
+    - name: shellcheck
+      glob: '*.sh'
+      run: just lint-shell {staged_files}
+
+    - name: hadolint
+      glob: '*Dockerfile*'
+      run: just lint-docker {staged_files}
+
+    - name: lint
+      glob: '*.{js,jsx,mjs,cjs,ts,tsx}'
+      exclude:
+        - '*.d.ts'
+      run: just lint-fix {staged_files}
+      stage_fixed: true
+
+    - name: ls-lint
+      run: just lint-names
+
+    - name: format
+      glob: '*.{js,jsx,mjs,cjs,ts,tsx,css,json,jsonc,md,yml,yaml,toml}'
+      run: just format-fix {staged_files}
+      stage_fixed: true
+
+    - name: justfile-format
+      glob: 'justfile'
+      run: just --fmt
+      stage_fixed: true
+
+    - name: typecheck
+      glob: '*.{ts,tsx}'
+      run: just typecheck
+
+    - name: dependency-cruiser
+      glob:
+        - 'src/*.{js,jsx,mjs,cjs,ts,tsx}'
+        - 'package.json'
+        - 'tsconfig.json'
+      run: just lint-deps
+
+    - name: vitest
+      glob: '*.{js,jsx,ts,tsx}'
+      run: just test
+
+    - name: betterleaks
+      run: betterleaks git --pre-commit --redact --staged --verbose
+
+pre-push:
+  piped: true
+  jobs:
+    - name: no-commit-to-branch
+      use_stdin: true
+      run: node scripts/lefthook/no-commit-to-branch.ts --branch main
+
+    - name: knip
+      run: just knip
+
+    - name: audit
+      glob:
+        - 'package.json'
+        - 'pnpm-lock.yaml'
+        - 'pnpm-workspace.yaml'
+        - '.npmrc'
+      run: just audit high
+
+    - name: mutation
+      run: just mutation
+
+    - name: playwright
+      run: just test-e2e
+
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: just lint-commit --edit {1}

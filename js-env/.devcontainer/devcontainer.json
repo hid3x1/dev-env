@@ -1,0 +1,89 @@
+{
+  "name": "js-devcontainer",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "remoteUser": "vscode",
+  "features": {
+    "ghcr.io/devcontainers/features/common-utils:2": {
+      "configureZshAsDefaultShell": true
+    }
+  },
+  "runArgs": [
+    "--init",
+    "--cap-add=NET_ADMIN",
+    "--cap-add=NET_RAW",
+    "--security-opt=seccomp=${localWorkspaceFolder}/.devcontainer/seccomp-userns.json",
+    "--sysctl",
+    "net.ipv6.conf.all.disable_ipv6=1",
+    "--sysctl",
+    "net.ipv6.conf.default.disable_ipv6=1",
+    "--sysctl",
+    "net.ipv6.conf.lo.disable_ipv6=1"
+  ],
+  "mounts": [
+    "source=claude-code-config-${devcontainerId},target=/home/vscode/.claude,type=volume",
+    "source=commandhistory-${devcontainerId},target=/commandhistory,type=volume",
+    "source=mise-data-${devcontainerId},target=/home/vscode/.local/share/mise,type=volume",
+    "source=node-modules-${devcontainerId},target=${containerWorkspaceFolder}/node_modules,type=volume",
+    "source=xdg-state-${devcontainerId},target=/home/vscode/.cache/xdg-state,type=volume"
+  ],
+  "containerEnv": {
+    "NODE_OPTIONS": "--max-old-space-size=4096",
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude",
+    "HISTFILE": "/commandhistory/.bash_history",
+    "XDG_CONFIG_HOME": "/home/vscode/.cache/xdg-state/config",
+    "XDG_CACHE_HOME": "/home/vscode/.cache/xdg-state/cache",
+    "MCP_REMOTE_CONFIG_DIR": "/home/vscode/.cache/xdg-state/mcp-auth"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-azuretools.vscode-containers",
+        "ms-vscode.vscode-typescript-next",
+        "ms-vscode.extension-test-runner",
+        "tamasfe.even-better-toml",
+        "streetsidesoftware.code-spell-checker",
+        "EditorConfig.EditorConfig",
+        "christian-kohler.path-intellisense",
+        "shardulm94.trailing-spaces",
+        "leizongmin.node-module-intellisense",
+        "oxc.oxc-vscode",
+        "ms-playwright.playwright",
+        "github.vscode-github-actions",
+        "Anthropic.claude-code",
+        "eamodio.gitlens"
+      ],
+      "settings": {
+        "editor.formatOnSave": true,
+        "editor.formatOnPaste": false,
+        "editor.formatOnType": false,
+        "editor.formatOnSaveMode": "file",
+        "editor.codeActionsOnSave": {
+          "source.fixAll.oxc": "explicit"
+        },
+        "editor.defaultColorDecorators": "always",
+        "editor.linkedEditing": true,
+        "editor.defaultFormatter": "oxc.oxc-vscode",
+        "oxc.enable": true,
+        "oxc.tsConfigPath": "./tsconfig.json",
+        "oxc.typeAware": true,
+        "oxc.unusedDisableDirectives": "deny",
+        "html.autoClosingTags": true,
+        "javascript.autoClosingTags.enabled": true,
+        "typescript.autoClosingTags.enabled": true,
+        "typescript.useTsgo": true,
+        "evenBetterToml.formatter.reorderKeys": false,
+        "evenBetterToml.formatter.reorderArrays": false,
+        "[toml]": {
+          "editor.formatOnSave": false
+        }
+      }
+    }
+  },
+  "forwardPorts": [3000],
+  "onCreateCommand": "git config --global --add safe.directory ${containerWorkspaceFolder} && mkdir -p /home/vscode/.cache/xdg-state /commandhistory /home/vscode/.local/share/mise && sudo chown -R vscode:vscode ${containerWorkspaceFolder} && mise trust && mise install",
+  "updateContentCommand": "just setup",
+  "postStartCommand": "sudo /usr/local/bin/init-firewall.sh && lefthook install && echo 'The development environment is now ready!'",
+  "waitFor": "postStartCommand"
+}

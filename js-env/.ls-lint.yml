@@ -1,0 +1,49 @@
+ls:
+  .dir: kebab-case | regex:^\..+$
+  .ts: kebab-case
+  .tsx: kebab-case | regex:^App$
+  .cjs: kebab-case
+  .mjs: kebab-case
+  .json: kebab-case
+  .yml: kebab-case
+  .yaml: kebab-case
+  .toml: kebab-case
+  .svg: kebab-case
+  .d.ts: kebab-case
+  .config.ts: kebab-case
+  .config.mjs: kebab-case
+  .md: kebab-case | SCREAMING_SNAKE_CASE
+  .mdx: kebab-case | SCREAMING_SNAKE_CASE
+
+  src:
+    .dir: kebab-case | regex:^\(.+\)$ | regex:^\[.+\]$
+    .ts: kebab-case
+    .tsx: kebab-case | regex:^App$
+    .css: kebab-case
+    .spec.ts: kebab-case
+    .spec.tsx: kebab-case
+    .test.ts: kebab-case
+    .test.tsx: kebab-case
+    .stories.tsx: kebab-case
+
+  tests:
+    .dir: kebab-case
+    .ts: kebab-case
+    .spec.ts: kebab-case
+    .test.ts: kebab-case
+    .e2e.test.ts: kebab-case
+
+ignore:
+  - .git
+  - .agents
+  - .claude
+  - .pnpm-store
+  - .stryker-tmp
+  - coverage
+  - dist
+  - node_modules
+  - .ls-lint.yml
+  - .mcp.json
+  - tests/e2e/.results
+  - tests/e2e/__snapshots__
+  - .github/ISSUE_TEMPLATE

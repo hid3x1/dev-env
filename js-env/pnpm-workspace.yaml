@@ -1,0 +1,13 @@
+virtualStoreType: global
+ignoreScripts: false
+verifyDepsBeforeRun: install
+
+allowBuilds:
+  esbuild: true
+  sharp: false
+
+saveExact: true
+minimumReleaseAgeExcludePrune: true
+minimumReleaseAge: 10080
+
+blockExoticSubdeps: true

@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-issue-forms.json
+
+name: 開発・メンテナンス
+description: 開発環境・CI・ツール・ドキュメントなど、利用者から見える動作に影響しない改修
+labels: ['chore']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        利用者から見える動作に影響しない改修用です。PR タイトルの type は `chore` / `ci` / `build` / `docs` / `refactor` / `test` などを使い、依存の更新は `chore(deps)` にしてください。
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: 概要
+      description: 何を変えたいか、一言で説明してください。
+      placeholder: 例）devcontainer の Node を 26 に上げる
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 対象
+      multiple: true
+      options:
+        - 開発環境（devcontainer・mise）
+        - CI・ワークフロー
+        - lint・format・テストツール
+        - git フック（lefthook）
+        - 依存関係
+        - ドキュメント・エージェント設定
+        - リファクタリング
+        - その他
+
+  - type: textarea
+    id: background
+    attributes:
+      label: 背景・理由
+      description: なぜ必要か記載してください。
+    validations:
+      required: true
+
+  - type: textarea
+    id: tasks
+    attributes:
+      label: やること
+      placeholder: |
+        - [ ] 〇〇を更新する
+        - [ ] 〇〇を確認する
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: 補足情報
+      description: 参考資料、関連 Issue など補足情報があれば記載してください。
